@@ -26,18 +26,27 @@ seasonal-naive baseline ("same weekday last week"). The model ships only if it b
 
 ## Approach
 
-1. Clean the raw export (drop anomalous spikes, fill missing prices).
-2. Build features: calendar, sales lags, rolling means, per-item / per-store-item level encodings.
-3. Time-based split: last 8 weeks = test, previous 8 weeks = validation.
-4. Model: small MLP with store and item embeddings, trained on `log1p(sales)`.
-5. Early stopping on validation loss, then report test metrics vs. baseline.
+1. Clean the raw export: fill missing prices with the series' regular or promo price, and blank
+   non-promo data-entry spikes (robust z-score within each store-item series). Cleaning statistics
+   come from training dates only.
+2. Reindex every store-item series to a full daily calendar, so a lag of k rows is a lag of k days.
+3. Build **causal** features for a 7-day horizon (`HORIZON`): every sales-derived feature uses only
+   sales from day `t − 7` or earlier — lags 7/14/21/28, rolling means ending at `t − 7` — plus the
+   target day's calendar (one-hot weekday, cyclic month), promo flag and price.
+4. Time-based split: last 8 weeks = test, previous 8 weeks = validation (exactly 56 days each).
+   Level encodings (per-item and per-store-item mean) and the feature scaler are fit on train only.
+5. Model: small MLP with store and item embeddings, trained with MSE on `log1p(sales)`.
+6. Early stopping on validation loss; the test set is scored once, in units sold, against the baseline.
+
+Training saves `model.pt` with the weights plus everything needed to score new data: feature list,
+scaler statistics, id → embedding-row maps and level encodings.
 
 ## Usage
 
 ```bash
 pip install -r requirements.txt
 python -m forecast.train
-pytest -q
+pytest -q        # pyproject.toml puts the repo root on the import path
 ```
 
 ## Layout
