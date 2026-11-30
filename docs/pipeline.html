@@ -1,0 +1,618 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demand Forecast, Fixed</title>
+<style>
+  :root{
+    color-scheme:light;
+    --bg:#FAF9F5; --ink:#141413; --ink2:#3D3D3A; --clay:#D97757; --olive:#788C5D; --sky:#6A8CAF;
+    --g1:#F0EEE6; --g2:#D1CFC5; --g3:#87867F; --bad:#B04A3F; --card:#FFFFFF;
+    --serif:ui-serif,Georgia,"Times New Roman",serif;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;min-width:0}
+  body{margin:0;background:var(--bg);color:var(--ink2);font:15px/1.65 var(--sans);overflow-x:clip}
+  .wrap{max-width:1100px;margin:0 auto;padding:48px max(24px,env(safe-area-inset-right,0px)) 64px max(24px,env(safe-area-inset-left,0px))}
+  .eyebrow{font:11px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--g3);margin-bottom:14px}
+  h1{font:400 42px/1.15 var(--serif);color:var(--ink);margin:0 0 14px}
+  h2{font:400 26px/1.25 var(--serif);color:var(--ink);margin:0 0 12px}
+  h3{font:600 15px/1.4 var(--sans);color:var(--ink);margin:0 0 6px}
+  p{margin:0 0 10px}
+  .lead{font-size:18px;max-width:800px;margin:0 0 28px}
+  code,.mono{font-family:var(--mono);font-size:13px}
+  p code,li code,td code{background:var(--g1);padding:1px 5px;border-radius:4px}
+  .chips{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:32px}
+  .chip{background:var(--card);border:1.5px solid var(--g2);border-radius:12px;padding:14px 16px}
+  .chip b{display:block;font:500 26px/1.1 var(--mono);color:var(--ink)}
+  .chip span{font-size:12px;color:var(--g3)}
+  .chip.good b{color:#55663E}
+  nav.tabs{display:flex;flex-wrap:wrap;gap:6px;border-bottom:1.5px solid var(--g2);margin-bottom:28px}
+  nav.tabs a{font:12px/1 var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--g3);text-decoration:none;padding:12px 14px;border-bottom:2.5px solid transparent;margin-bottom:-1.5px}
+  nav.tabs a.on{color:var(--ink);border-color:var(--clay)}
+  section{display:none} section.on{display:block}
+  .card{background:var(--card);border:1.5px solid var(--g2);border-radius:14px;padding:22px 24px;margin-bottom:18px}
+  .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+  .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+  .diagram{overflow-x:auto}
+  svg text{font-family:var(--mono)}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th{font:11px/1.2 var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--g3);text-align:left;padding:8px 10px;border-bottom:1.5px solid var(--g2)}
+  td{padding:9px 10px;border-bottom:1px solid var(--g1);vertical-align:top}
+  .tbl{overflow-x:auto}
+  .df{font:13px/1.4 var(--mono);white-space:nowrap}
+  .df th,.df td{text-align:right;padding:6px 9px}
+  .df th:first-child,.df td:first-child{text-align:left}
+  .df tr.hl td{background:#F7E3D9;color:var(--ink);font-weight:600}
+  .tag{display:inline-block;font:10.5px/1 var(--mono);text-transform:uppercase;letter-spacing:.06em;padding:4px 7px;border-radius:5px;white-space:nowrap}
+  .t-crit{background:#F4DCD8;color:var(--bad)} .t-high{background:#F7E3D9;color:#A3522F} .t-med{background:#E8EEF4;color:#46698C} .t-ok{background:#E7ECDF;color:#55663E} .t-low{background:var(--g1);color:var(--g3)}
+  pre{background:var(--g1);border-radius:10px;padding:14px 16px;overflow-x:auto;font:13px/1.55 var(--mono);color:var(--ink);margin:10px 0}
+  pre .hl{background:#E7ECDF;display:inline-block;width:100%}
+  pre .note{color:var(--g3)}
+  .eq{font:15px/1.5 var(--mono);color:var(--ink);background:#E8EEF4;border-left:3px solid var(--sky);border-radius:0 8px 8px 0;padding:10px 14px;margin:8px 0 12px;overflow-x:auto;white-space:nowrap}
+  .loc{font:12px var(--mono);color:var(--g3)}
+  .legend{display:flex;flex-wrap:wrap;gap:16px;font:12px var(--mono);color:var(--g3);margin-top:10px}
+  .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+  .facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0 4px}
+  .fact{background:var(--g1);border-radius:10px;padding:12px 14px}
+  .fact b{display:block;font:500 22px/1.1 var(--mono);color:var(--ink)}
+  .fact span{font-size:13px;color:var(--g3)}
+  .days{display:grid;grid-template-columns:repeat(15,minmax(0,1fr));gap:5px;align-items:end;height:240px;margin-top:10px}
+  .day{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;text-align:center}
+  .day .n{font:600 13px var(--mono);color:var(--ink)}
+  .day .b{width:100%;max-width:40px;border-radius:3px 3px 0 0;background:var(--g2)}
+  .day.win .b{background:var(--sky)}
+  .day.l7 .b{background:var(--clay)}
+  .day.gap .b{background:repeating-linear-gradient(45deg,#E4E2DA 0 4px,#F4F3EE 4px 8px);outline:1px dashed var(--g2)}
+  .day.gap .n{color:var(--g3);font-weight:400}
+  .day.tgt .b{background:var(--olive)}
+  .day .d{font:11px/1.3 var(--mono);color:var(--g3);margin-top:5px}
+  .bands{display:grid;grid-template-columns:repeat(15,minmax(0,1fr));gap:5px;margin-top:6px;font:11.5px/1.3 var(--mono);text-align:center}
+  .bands span{border-top:3px solid;padding-top:4px}
+  .big{font:500 40px/1 var(--mono);color:var(--ink)}
+  .callout{border-left:3px solid var(--olive);background:#EEF2E8;border-radius:0 10px 10px 0;padding:12px 16px;margin:0 0 18px}
+  .callout.warn{border-color:var(--clay);background:#FBF0EA}
+  .pair{display:grid;grid-template-columns:5.5em minmax(0,1fr);gap:10px;align-items:center;margin:8px 0;font:12px var(--mono)}
+  .pair .bars{display:grid;gap:3px}
+  .pair .bars div{display:flex;align-items:center;gap:8px;white-space:nowrap;color:var(--g3)}
+  .pair .bars i{display:block;height:11px;border-radius:2px}
+  .pair .base{background:var(--g2)} .pair .mlp{background:var(--olive)}
+  .chart{position:relative;height:260px}
+  .chart svg{position:absolute;inset:0;width:100%;height:100%}
+  footer{margin-top:48px;padding-top:18px;border-top:1.5px solid var(--g2);font-size:13px;color:var(--g3)}
+  @media (max-width:760px){
+    h1{font-size:32px}
+    .chips{grid-template-columns:repeat(2,1fr)}
+    .facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .grid2,.grid3{grid-template-columns:minmax(0,1fr)}
+    .card{padding:18px 16px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="eyebrow">demand-forecast · after PR #1 · branch fix/leakage-and-training-bugs</div>
+  <h1>A leak-free 7-day demand forecast that beats the baseline by 29%</h1>
+  <p class="lead">Every feature now uses only sales the forecaster could see seven days ahead. Statistics are fit on training dates only, training is fixed, and both models are scored in units sold. On the 8 held-out test weeks, the MLP's WAPE is <b>0.279</b> against the seasonal-naive baseline's <b>0.393</b>.</p>
+
+  <div class="chips">
+    <div class="chip good"><b>−29.0%</b><span>test WAPE vs baseline (seed 42)</span></div>
+    <div class="chip"><b>25–31%</b><span>improvement across 5 other seeds</span></div>
+    <div class="chip"><b>28,044</b><span>raw rows · 731 days · 40 series</span></div>
+    <div class="chip"><b>19 + 2</b><span>numeric features + store/item embeddings</span></div>
+    <div class="chip"><b>11</b><span>tests, all passing</span></div>
+  </div>
+
+  <nav class="tabs" id="tabs">
+    <a href="#overview">Overview</a>
+    <a href="#data">Data</a>
+    <a href="#example">Worked example</a>
+    <a href="#features">Features</a>
+    <a href="#model">Model &amp; math</a>
+    <a href="#results">Results</a>
+    <a href="#changes">What changed</a>
+    <a href="#reference">Reference</a>
+  </nav>
+
+  <!-- OVERVIEW -->
+  <section id="overview">
+    <div class="card diagram">
+      <h2>End-to-end flow</h2>
+      <svg viewBox="0 0 1040 280" width="100%" style="min-width:820px" role="img" aria-label="Pipeline: sales.csv, clean with train-date statistics, complete the daily calendar, build causal features, split by time, fit level encodings and scaler on train only, DemandMLP, training with early stopping on validation, evaluation in units on val and test, save model.pt with preprocessing.">
+        <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#87867F"/></marker></defs>
+        <g font-size="12" text-anchor="middle" id="flow"></g>
+        <g stroke="#87867F" stroke-width="1.5" fill="none">
+          <line x1="150" y1="77" x2="186" y2="77" marker-end="url(#ar)"/>
+          <line x1="330" y1="77" x2="366" y2="77" marker-end="url(#ar)"/>
+          <line x1="510" y1="77" x2="546" y2="77" marker-end="url(#ar)"/>
+          <line x1="690" y1="77" x2="726" y2="77" marker-end="url(#ar)"/>
+          <path d="M800,114 L800,176" marker-end="url(#ar)"/>
+          <line x1="730" y1="217" x2="694" y2="217" marker-end="url(#ar)"/>
+          <line x1="550" y1="217" x2="514" y2="217" marker-end="url(#ar)"/>
+          <line x1="370" y1="217" x2="334" y2="217" marker-end="url(#ar)"/>
+          <line x1="190" y1="217" x2="154" y2="217" marker-end="url(#ar)"/>
+        </g>
+        <text x="812" y="150" font-size="10.5" fill="#87867F">train | val | test</text>
+      </svg>
+      <div class="legend"><span><i style="background:#6A8CAF"></i>data prep</span><span><i style="background:#788C5D"></i>fit on train dates only</span><span><i style="background:#D97757"></i>model</span><span><i style="background:#141413"></i>evaluation</span></div>
+      <p style="margin-top:10px">Everything runs from <code>python -m forecast.train</code>. <code>prepare_data()</code> (<span class="loc">train.py:41</span>) covers the first six boxes and <code>main()</code> (<span class="loc">train.py:59</span>) the rest. The third line in each box is where that step lives.</p>
+    </div>
+
+    <div class="grid3">
+      <div class="card"><h3>The business question</h3><p>Orders placed tonight arrive in <b>7 days</b>. For each <code>(store, item)</code> the system needs units sold on day <i>t</i>, forecast on day <i>t−7</i>. So every input must be known by <i>t−7</i>.</p></div>
+      <div class="card"><h3>The ship gate</h3><p>The MLP ships only if its <b>WAPE</b> on the held-out test weeks beats the seasonal-naive baseline: <code>sales[t−7]</code>, the same weekday one week earlier. It now does: <b>0.279 vs 0.393</b>.</p></div>
+      <div class="card"><h3>Run it</h3><pre>pip install -r requirements.txt
+python -m forecast.train   <span class="note"># ~8 s</span>
+pytest -q                  <span class="note"># 11 passed</span></pre></div>
+    </div>
+
+    <div class="card">
+      <h2>What kind of model this is</h2>
+      <p>It is a <b>global, feature-based regression</b>. One small network is shared by all store-item series. Time structure enters through hand-made features (lags, rolling means, calendar), and learned store and item embeddings let each series keep its own level. The forecast is <b>direct</b>: features known on day <i>t−7</i> predict day <i>t</i> in one step, with no recursive day-by-day rollout.</p>
+      <div class="tbl"><table>
+        <tr><th>family</th><th>how it sees time</th><th>one model per</th><th>relation to this repo</th></tr>
+        <tr><td>ARIMA / exponential smoothing</td><td>explicit recurrence on its own past</td><td>series (local)</td><td>the classic alternative</td></tr>
+        <tr><td>Gradient-boosted trees (LightGBM)</td><td>lag / rolling features</td><td>whole dataset (global)</td><td>same features, different learner</td></tr>
+        <tr><td><b>MLP + entity embeddings</b></td><td><b>lag / rolling features</b></td><td><b>whole dataset (global)</b></td><td><b>this repo</b></td></tr>
+        <tr><td>Sequence nets (DeepAR, TFT)</td><td>learn from the raw history window</td><td>whole dataset (global)</td><td>a heavier next step</td></tr>
+      </table></div>
+    </div>
+  </section>
+
+  <!-- DATA -->
+  <section id="data">
+    <div class="card">
+      <h2>Raw data: one row per store, item and day</h2>
+<div class="tbl"><table class="df">
+<tr><th>date</th><th>store_id</th><th>item_id</th><th>sales</th><th>on_promo</th><th>price</th></tr>
+<tr><td>2023-01-01</td><td>1</td><td>1</td><td>38</td><td>0</td><td>13.25</td></tr>
+<tr class="hl"><td>2023-01-02</td><td>1</td><td>1</td><td>59</td><td>1</td><td>10.60</td></tr>
+<tr><td>2023-01-03</td><td>1</td><td>1</td><td>22</td><td>0</td><td>13.25</td></tr>
+<tr><td>2023-01-04</td><td>1</td><td>1</td><td>16</td><td>0</td><td>13.25</td></tr>
+<tr><td>2023-01-05</td><td>1</td><td>1</td><td>25</td><td>0</td><td>13.25</td></tr>
+</table></div>
+      <p class="loc" style="margin-top:8px">Highlighted: a promo day. Each item has one regular price and one promo price (here 13.25 and 10.60).</p>
+      <div class="facts">
+        <div class="fact"><b>58 vs 27</b><span>average units on promo vs normal days (7.7% of rows are promo)</span></div>
+        <div class="fact"><b>38 vs 24–26</b><span>Saturday average vs Monday–Wednesday</span></div>
+        <div class="fact"><b>1.1 – 91</b><span>average daily units, slowest item (10) to fastest (4)</span></div>
+        <div class="fact"><b>6.7%</b><span>of rows sell zero units</span></div>
+      </div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h3>Schema</h3>
+        <div class="tbl"><table>
+          <tr><th>column</th><th>meaning</th><th>notes</th></tr>
+          <tr><td><code>date</code></td><td>calendar day</td><td>2023-01-01 → 2024-12-31, no duplicate rows</td></tr>
+          <tr><td><code>store_id</code></td><td>1–4</td><td>embedded</td></tr>
+          <tr><td><code>item_id</code></td><td>1–10</td><td>embedded; item 7 has no rows after 2024-09-30</td></tr>
+          <tr><td><code>sales</code></td><td>units sold (target)</td><td>mean 29.6, sd 38.3, max 695</td></tr>
+          <tr><td><code>on_promo</code></td><td>known ahead</td><td>7.7% of rows</td></tr>
+          <tr><td><code>price</code></td><td>shelf price</td><td>1.67–18.15, 269 missing</td></tr>
+        </table></div>
+      </div>
+      <div class="card">
+        <h3>Cleaning, per series, using training dates only</h3>
+        <p><b>Prices.</b> The 269 missing prices are filled with the median price of the same store-item <i>on the same promo status</i>, so a gap on a promo day gets the promo price.</p>
+        <p><b>Spikes.</b> A non-promo day more than 10 robust standard deviations above its own series' median would be blanked (set to NaN, not dropped). On this data it flags <b>0 rows</b>: every extreme value is a promo day, and promo peaks are real demand. The filter stays in as a guard against bad exports.</p>
+        <p class="loc">data.py:31 clean() · statistics from dates before 2024-09-11</p>
+      </div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h3>A complete daily calendar</h3>
+        <p>Every store-item series is reindexed to all 731 days: 40 × 731 = <b>29,240</b> rows. <b>1,196</b> days have no sales record. 369 of them are item 7 after it stopped selling in late September 2024; the other 827 are scattered gaps. These days never become targets. For history, a gap carries forward the last known value, which only ever looks backward.</p>
+        <p>Now <code>shift(7)</code> means exactly 7 days back.</p>
+        <p class="loc">data.py:61 complete_calendar() · features.py:21 _history()</p>
+      </div>
+      <div class="card">
+        <h3>Usable examples</h3>
+        <p>A row becomes a training example when its target is known and it has full history. The longest look-back is <code>roll_mean_28</code> ending at <i>t−7</i>, which needs data back to <i>t−34</i>. So the first usable target day is <b>2023-02-04</b>, and <b>26,704</b> examples remain.</p>
+        <p class="loc">features.py:46 build_features()</p>
+      </div>
+    </div>
+
+    <div class="card diagram">
+      <h2>Chronological split: exactly 56 days each for val and test</h2>
+      <svg viewBox="0 0 1000 110" width="100%" style="min-width:640px" role="img" aria-label="Timeline: history only 2023-01-01 to 02-03, train targets 2023-02-04 to 2024-09-10, validation 2024-09-11 to 11-05, test 2024-11-06 to 12-31">
+        <rect x="10" y="30" width="46" height="40" rx="6" fill="#F0EEE6" stroke="#D1CFC5"/>
+        <rect x="56" y="30" width="744" height="40" fill="#E8EEF4" stroke="#6A8CAF"/>
+        <rect x="800" y="30" width="95" height="40" fill="#F7E3D9" stroke="#D97757"/>
+        <rect x="895" y="30" width="95" height="40" rx="6" fill="#E7ECDF" stroke="#788C5D"/>
+        <g font-size="12" text-anchor="middle" fill="#141413">
+          <text x="428" y="55">train targets · 22,730 rows</text>
+          <text x="847" y="55">val 56d</text><text x="942" y="55">test 56d</text>
+        </g>
+        <g font-size="10.5" fill="#87867F"><text x="10" y="92">2023-01-01</text><text x="56" y="22">02-04</text><text x="800" y="92" text-anchor="middle">2024-09-11</text><text x="895" y="22" text-anchor="middle">11-06</text><text x="990" y="92" text-anchor="end">12-31</text></g>
+      </svg>
+      <div class="tbl"><table class="df" style="margin-top:6px">
+        <tr><th>split</th><th>rows</th><th>first target</th><th>last target</th><th>days</th><th>used for</th></tr>
+        <tr><td>train</td><td>22,730</td><td>2023-02-04</td><td>2024-09-10</td><td>585</td><td>weights, cleaning stats, level encodings, scaler</td></tr>
+        <tr><td>val</td><td>2,039</td><td>2024-09-11</td><td>2024-11-05</td><td>56</td><td>early stopping</td></tr>
+        <tr><td>test</td><td>1,935</td><td>2024-11-06</td><td>2024-12-31</td><td>56</td><td>scored once at the end</td></tr>
+      </table></div>
+      <p style="margin-top:10px">Test covers 9 items, because item 7 has no sales after September. The first 34 days (gray) serve only as history for the first features.</p>
+    </div>
+  </section>
+
+  <!-- EXAMPLE -->
+  <section id="example">
+    <div class="card">
+      <h2>One test-set row, two models: Sun 24 Nov 2024, store 1, item 4</h2>
+      <p>Item 4 is the fastest seller. On 24 Nov it was on promo (price 4.84 instead of 6.05) and sold <b>152</b>. The order for that day goes out on <b>Sun 17 Nov</b>, so that's when the forecast is made. Here are the 15 days up to the target:</p>
+      <div class="tbl"><div style="min-width:640px">
+        <div class="days" id="days"></div>
+        <div class="bands">
+          <span style="grid-column:1/2;border-color:#87867F;color:#87867F">lag_14</span>
+          <span style="grid-column:2/9;border-color:#6A8CAF;color:#46698C">roll_mean_7 = 50.71 · ends on the forecast day</span>
+          <span style="grid-column:9/15;border-color:#D1CFC5;color:#87867F">not known yet when ordering</span>
+          <span style="grid-column:15/16;border-color:#788C5D;color:#55663E">target</span>
+        </div>
+      </div></div>
+      <p class="loc" style="margin-top:10px">Bars are units sold. Orange = 17 Nov, the forecast day and <code>lag_7</code>. Hatched = days after the forecast day; no feature reads them, and a test checks that.</p>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h3><span class="tag t-high">baseline</span> same weekday last week</h3>
+        <p>“To predict Sunday the 24th, copy Sunday the 17th,” which sold 49.</p>
+        <p><span class="big">49</span> <span class="loc">predicted · actual 152 · missed by 103</span></p>
+        <p>It's honest, since the 17th is the forecast day itself, and it gets the weekly rhythm for free. But it can't see the promo.</p>
+      </div>
+      <div class="card">
+        <h3><span class="tag t-ok">MLP</span> 19 numbers + store/item profile</h3>
+        <p><span class="big">151</span> <span class="loc">predicted (150.9) · actual 152 · missed by 1</span></p>
+        <div class="tbl"><table>
+          <tr><th>input</th><th>value</th><th>meaning</th></tr>
+          <tr><td><code>dow_6</code> · <code>month_sin/cos</code></td><td class="mono">1 · −0.87, 0.50</td><td>Sunday, November</td></tr>
+          <tr><td><code>on_promo</code> · <code>price</code></td><td class="mono">1 · 4.84</td><td>promo; regular price is 6.05</td></tr>
+          <tr><td><code>lag_7/14/21/28</code></td><td class="mono">49, 55, 44, 36</td><td>the same weekday 1–4 weeks back</td></tr>
+          <tr><td><code>roll_mean_7/28</code></td><td class="mono">50.71, 54.54</td><td>recent level, up to 17 Nov</td></tr>
+          <tr><td><code>item_mean</code> · <code>store_item_mean</code></td><td class="mono">95.59 · 82.48</td><td>training-period averages</td></tr>
+          <tr><td>embeddings</td><td class="mono">8 + 8</td><td>learned profile of store 1, item 4</td></tr>
+        </table></div>
+      </div>
+    </div>
+    <div class="callout warn"><b>One row is an illustration, not evidence.</b> The MLP isn't usually this close. Across all 142 promo days in the test set, its WAPE is 0.238 against the baseline's 0.540, and on the 1,793 normal days it's 0.287 against 0.366. The promo flag is where the model gains most, but it wins on ordinary days too.</div>
+  </section>
+
+  <!-- FEATURES -->
+  <section id="features">
+    <div class="card">
+      <h2>19 numeric features + 2 embeddings, all known by t−7</h2>
+      <div class="tbl"><table>
+        <tr><th>group</th><th>columns</th><th>how it's computed</th><th>known at t−7?</th></tr>
+        <tr><td>calendar (9)</td><td><code>dow_0</code>…<code>dow_6</code> <code>month_sin</code> <code>month_cos</code></td><td>one-hot weekday of the target day; month on a circle, so Dec sits next to Jan <span class="loc">features.py:10</span></td><td><span class="tag t-ok">yes</span></td></tr>
+        <tr><td>promo &amp; price (2)</td><td><code>on_promo</code> <code>price</code></td><td>as planned for the target day</td><td><span class="tag t-ok">yes</span> promo per README; price assumed</td></tr>
+        <tr><td>lags (4)</td><td><code>lag_7</code> <code>lag_14</code> <code>lag_21</code> <code>lag_28</code></td><td>sales k days before the target day; lags under 7 raise an error <span class="loc">features.py:26</span></td><td><span class="tag t-ok">yes</span></td></tr>
+        <tr><td>rolling (2)</td><td><code>roll_mean_7</code> <code>roll_mean_28</code></td><td>mean of the w days ending at <i>t−7</i> <span class="loc">features.py:37</span></td><td><span class="tag t-ok">yes</span></td></tr>
+        <tr><td>level (2)</td><td><code>item_mean</code> <code>store_item_mean</code></td><td>average sales on training dates only <span class="loc">features.py:59</span></td><td><span class="tag t-ok">yes</span></td></tr>
+        <tr><td>embedding (2)</td><td><code>store_id</code> <code>item_id</code></td><td>fixed id → row maps built from train and shared by every split <span class="loc">dataset.py:9</span></td><td><span class="tag t-ok">yes</span></td></tr>
+      </table></div>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h3>The core of the fix</h3>
+<pre>hist = df.groupby(KEYS)["sales"].ffill()     <span class="note"># past values only</span>
+g = hist.groupby([df[k] for k in KEYS])
+for lag in [7, 14, 21, 28]:                    <span class="note"># all ≥ HORIZON</span>
+    df[f"lag_{lag}"] = g.shift(lag)
+<span class="hl">df[f"roll_mean_{w}"] = g.transform(</span>
+<span class="hl">    lambda s: s.shift(HORIZON).rolling(w, min_periods=w).mean())</span></pre>
+        <p class="loc">features.py:21-43</p>
+      </div>
+      <div class="card">
+        <h3>How it's tested</h3>
+        <p><code>test_no_feature_uses_sales_inside_the_horizon</code> adds 1,000 units to every day from <i>t−6</i> to <i>t</i>, rebuilds the features, and asserts that none of day <i>t</i>'s features change. Any feature that peeks inside the horizon, including the target day itself, fails it.</p>
+        <p><code>test_lags_count_days_not_rows</code> removes one day from a series and checks that <code>lag_7</code> still points 7 calendar days back.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- MODEL -->
+  <section id="model">
+    <div class="card diagram">
+      <h2>DemandMLP: 35 inputs → 64 → 64 → 1</h2>
+      <svg viewBox="0 0 1000 150" width="100%" style="min-width:720px" role="img" aria-label="MLP: store embedding 8, item embedding 8 and 19 numeric features concatenated to 35, then Linear 64 with BatchNorm, ReLU, Dropout, then Linear 64 with ReLU, Dropout, then Linear 1 giving log1p sales with shape B; to_units converts to units.">
+        <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#87867F"/></marker></defs>
+        <g font-size="11.5" text-anchor="middle">
+          <rect x="10" y="10" width="120" height="36" rx="8" fill="#F7E3D9" stroke="#D97757"/><text x="70" y="33" fill="#141413">store emb · 8</text>
+          <rect x="10" y="56" width="120" height="36" rx="8" fill="#F7E3D9" stroke="#D97757"/><text x="70" y="79" fill="#141413">item emb · 8</text>
+          <rect x="10" y="102" width="120" height="36" rx="8" fill="#E8EEF4" stroke="#6A8CAF"/><text x="70" y="125" fill="#141413">numeric · 19</text>
+          <rect x="170" y="48" width="90" height="52" rx="8" fill="#fff" stroke="#D1CFC5" stroke-width="1.5"/><text x="215" y="71" fill="#141413">concat</text><text x="215" y="88" fill="#87867F" font-size="10">35</text>
+          <rect x="300" y="48" width="170" height="52" rx="8" fill="#fff" stroke="#D1CFC5" stroke-width="1.5"/><text x="385" y="71" fill="#141413">Linear 64 · BN · ReLU</text><text x="385" y="88" fill="#87867F" font-size="10">Dropout 0.2</text>
+          <rect x="510" y="48" width="170" height="52" rx="8" fill="#fff" stroke="#D1CFC5" stroke-width="1.5"/><text x="595" y="71" fill="#141413">Linear 64 · ReLU</text><text x="595" y="88" fill="#87867F" font-size="10">Dropout 0.2</text>
+          <rect x="720" y="48" width="120" height="52" rx="8" fill="#fff" stroke="#D1CFC5" stroke-width="1.5"/><text x="780" y="71" fill="#141413">Linear 1</text><text x="780" y="88" fill="#87867F" font-size="10">squeeze → (B,)</text>
+          <rect x="880" y="48" width="110" height="52" rx="8" fill="#E7ECDF" stroke="#788C5D"/><text x="935" y="71" fill="#141413">ẑ = log1p</text><text x="935" y="88" fill="#55663E" font-size="10">to_units → ŷ</text>
+        </g>
+        <g stroke="#87867F" stroke-width="1.5" fill="none">
+          <path d="M130,28 C150,28 150,64 166,68" marker-end="url(#ar2)"/><line x1="130" y1="74" x2="166" y2="74" marker-end="url(#ar2)"/><path d="M130,120 C150,120 150,84 166,80" marker-end="url(#ar2)"/>
+          <line x1="260" y1="74" x2="296" y2="74" marker-end="url(#ar2)"/><line x1="470" y1="74" x2="506" y2="74" marker-end="url(#ar2)"/><line x1="680" y1="74" x2="716" y2="74" marker-end="url(#ar2)"/><line x1="840" y1="74" x2="876" y2="74" marker-end="url(#ar2)"/>
+        </g>
+      </svg>
+      <p class="loc">model.py:5 · 6,769 parameters: embeddings 112 + Linear 2,304 + BatchNorm 128 + Linear 4,160 + output 65</p>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h3>1 · Target: predict log(1 + sales)</h3>
+        <div class="eq">z = ln(1 + y)        ŷ = e<sup>max(ẑ, 0)</sup> − 1</div>
+        <p>Sales range from about 1 a day (item 10) to about 91 (item 4). The log compresses that range, and the +1 keeps zero-sales days finite. It also turns a percentage lift into a constant shift: +30% becomes +0.26 in log units for any item. The output is unconstrained while training. <code>to_units</code> clamps it at 0 and converts back to units.</p>
+        <p class="loc">dataset.py:27 · model.py:32 to_units()</p>
+      </div>
+      <div class="card">
+        <h3>2 · Scaling: inputs on the same footing</h3>
+        <div class="eq">x̃ = (x − mean<sub>train</sub>) / std<sub>train</sub></div>
+        <p>Each of the 19 columns is standardized with means and standard deviations from <b>training rows only</b>, then the same transform is applied to val and test. Both statistics are saved in <code>model.pt</code>.</p>
+        <p class="loc">train.py:53-55</p>
+      </div>
+      <div class="card">
+        <h3>3 · Embeddings: a learned profile per store and item</h3>
+        <div class="eq">e<sub>store</sub> = row of a 4 × 8 table     e<sub>item</sub> = row of a 10 × 8 table</div>
+        <p>IDs are labels, not quantities, so each one gets 8 learned numbers, trained by backprop with the rest of the network. Items that behave alike end up with similar vectors. The id → row mapping is fixed from the training data and reused for every split.</p>
+        <div class="eq">h₀ = [ e<sub>store</sub> , e<sub>item</sub> , x̃ ]   → 8 + 8 + 19 = 35 numbers</div>
+        <p class="loc">model.py:14-15, 27-29 · dataset.py:9 make_index()</p>
+      </div>
+      <div class="card">
+        <h3>4 · Layers</h3>
+        <div class="eq">h₁ = Dropout( ReLU( BN( W₁h₀ + b₁ ) ) )     35 → 64</div>
+        <div class="eq">h₂ = Dropout( ReLU( W₂h₁ + b₂ ) )          64 → 64</div>
+        <div class="eq">ẑ  = w₃·h₂ + b₃                          64 → 1, shape (B,)</div>
+        <ul>
+          <li><b>ReLU</b> layers let the network learn interactions such as “promo × weekend × fast item”.</li>
+          <li><b>BatchNorm</b> uses batch statistics while training and running averages in <code>model.eval()</code>, which evaluation now switches on.</li>
+          <li><b>Dropout</b> zeroes 20% of units during training only.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>5 · Loss, and what it learns</h3>
+        <div class="eq">loss = average over the batch of ( ẑ − z )²</div>
+        <p>Prediction and target are both shape (B,), so this is a true per-row error. Squared error is minimized by the average, so the network learns the average of log(1+sales). Converted back, that is roughly the <b>median</b> day. That suits WAPE, which the median minimizes, but it runs a little low if expected units are needed. Under lognormal noise the correction is ŷ ≈ e<sup>ẑ+σ²/2</sup> − 1.</p>
+        <p class="loc">train.py:83</p>
+      </div>
+      <div class="card">
+        <h3>6 · Optimizer and early stopping</h3>
+        <div class="eq">w ← w − lr · avg(grad) / ( √avg(grad²) + ε )</div>
+        <p><b>Adam</b> with lr = 1e-3 and weight decay = 1e-5. Gradients are reset every batch. After each epoch, the <b>validation</b> loss is computed in eval mode with no gradients. The best checkpoint is kept, and training stops after 4 epochs without improvement. The test set isn't touched until training is over.</p>
+        <p class="loc">train.py:17-26, 29-38, 86-99</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>7 · Metrics, all in units sold</h3>
+      <div class="grid3">
+        <div><div class="eq">WAPE = Σ|y − ŷ| / Σ|y|</div><p>Total miss as a share of total volume. The business metric: fast sellers count more, and zero-sales days can't blow it up.</p></div>
+        <div><div class="eq">MAPE = mean |y − ŷ| / y   (y &gt; 0)</div><p>Average percentage miss per row. Slow items dominate it.</p></div>
+        <div><div class="eq">RMSE = √ mean (y − ŷ)²</div><p>Punishes big misses quadratically, in units.</p></div>
+      </div>
+      <div class="eq">improvement = 1 − WAPE<sub>mlp</sub> / WAPE<sub>baseline</sub>     baseline: ŷ<sub>t</sub> = y<sub>t−7</sub></div>
+      <p class="loc">evaluate.py:4-18 · train.py:102-112</p>
+    </div>
+  </section>
+
+  <!-- RESULTS -->
+  <section id="results">
+    <div class="grid2">
+      <div class="card">
+        <h2>Test: MLP 0.279 vs baseline 0.393 WAPE</h2>
+        <div class="tbl"><table class="df">
+          <tr><th>split · model</th><th>WAPE</th><th>MAPE</th><th>RMSE</th></tr>
+          <tr><td>val · seasonal naive</td><td>0.399</td><td>0.544</td><td>22.268</td></tr>
+          <tr><td>val · MLP</td><td>0.294</td><td>0.365</td><td>16.384</td></tr>
+          <tr><td>test · seasonal naive</td><td>0.393</td><td>0.538</td><td>19.617</td></tr>
+          <tr class="hl"><td>test · MLP</td><td>0.279</td><td>0.364</td><td>11.991</td></tr>
+        </table></div>
+        <p style="margin-top:10px">The MLP improves WAPE by <b>26.4%</b> on val and <b>29.0%</b> on test. It also wins on MAPE and RMSE. Val and test agree, which suggests early stopping didn't overfit to the validation weeks.</p>
+        <h3 style="margin-top:14px">Stable across seeds</h3>
+        <div class="tbl"><table class="df">
+          <tr><th>seed</th><th>0</th><th>1</th><th>2</th><th>3</th><th>4</th><th>42</th></tr>
+          <tr><td>test MLP WAPE</td><td>0.296</td><td>0.272</td><td>0.286</td><td>0.292</td><td>0.275</td><td>0.279</td></tr>
+          <tr><td>improvement</td><td>24.7%</td><td>30.8%</td><td>27.2%</td><td>25.7%</td><td>30.0%</td><td>29.0%</td></tr>
+        </table></div>
+      </div>
+      <div class="card">
+        <h2>Training converges smoothly</h2>
+        <div class="chart" id="loss"></div>
+        <p class="loc">MSE on log1p(sales). Epoch 0's train loss (1.645) is off the scale. Best val at epoch 11 (0.1780); stopped at epoch 15.</p>
+      </div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h3>Test WAPE by item (lower is better)</h3>
+        <div class="legend" style="margin:0 0 8px"><span><i style="background:#D1CFC5"></i>baseline</span><span><i style="background:#788C5D"></i>MLP</span></div>
+        <div id="peritem"></div>
+        <p class="loc" style="margin-top:8px">Sorted by average daily sales in test. The MLP wins on all 9 items. Slow items (5, 8, 10) have high WAPE for both models, because a miss of one unit is a large share of small volume.</p>
+      </div>
+      <div class="card">
+        <h3>Where the gain comes from</h3>
+        <div class="tbl"><table class="df">
+          <tr><th>test rows</th><th>n</th><th>baseline</th><th>MLP</th></tr>
+          <tr><td>promo days</td><td>142</td><td>0.540</td><td>0.238</td></tr>
+          <tr><td>normal days</td><td>1,793</td><td>0.366</td><td>0.287</td></tr>
+          <tr class="hl"><td>all</td><td>1,935</td><td>0.393</td><td>0.279</td></tr>
+        </table></div>
+        <p style="margin-top:10px">On promo days the baseline copies a normal week and badly under-forecasts. The MLP sees the planned promo and price, and cuts the error by more than half. It also beats the baseline on normal days by blending four weekly lags, two recent levels and the item profile, instead of trusting a single past day.</p>
+        <h3 style="margin-top:14px">The full run</h3>
+<pre>train rows= 22730  2023-02-04 -&gt; 2024-09-10
+val   rows=  2039  2024-09-11 -&gt; 2024-11-05
+test  rows=  1935  2024-11-06 -&gt; 2024-12-31
+epoch 00  train 1.6451  val 0.3059
+...
+<span class="hl">epoch 11  train 0.2868  val 0.1780</span>
+...
+epoch 15  train 0.2738  val 0.1828
+early stopping
+best epoch 11  val 0.1780</pre>
+        <p class="loc">seed 42 · identical output across reruns · no warnings under <code>-W error::UserWarning</code></p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Limits of these numbers</h3>
+      <ul>
+        <li>One backtest window (Nov–Dec 2024, which includes the holiday season). A rolling-origin backtest over several windows would give a firmer estimate.</li>
+        <li><code>price</code> is assumed to be known 7 days ahead, like <code>on_promo</code>. Worth confirming with whoever sets prices.</li>
+        <li>The forecast is roughly the median day (see the loss card). If orders need expected units, apply the variance correction or train on a units-scale loss.</li>
+        <li>Item 7 was discontinued in September 2024, so the test score covers 9 of the 10 items.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- CHANGES -->
+  <section id="changes">
+    <div class="card">
+      <h2>All 16 issues from the review, resolved in PR #1</h2>
+      <p>Compared with <code>main</code> at commit <code>4c53a54</code>. On <code>main</code> the same command printed “MLP improves WAPE over baseline by −58.6%”, comparing log units with raw units, and its validation loss jumped between 2.7 and 11.2.</p>
+      <div class="tbl"><table id="changes-t">
+        <tr><th>severity</th><th>was</th><th>now</th></tr>
+      </table></div>
+    </div>
+  </section>
+
+  <!-- REFERENCE -->
+  <section id="reference">
+    <div class="card">
+      <h2>Module map</h2>
+      <div class="tbl"><table>
+        <tr><th>file</th><th>lines</th><th>responsibility</th><th>key symbols</th></tr>
+        <tr><td><code>forecast/config.py</code></td><td class="mono">29</td><td>paths and hyperparameters</td><td><code>HORIZON</code>:6 <code>LAGS</code>:11 <code>SPIKE_Z</code>:16</td></tr>
+        <tr><td><code>forecast/data.py</code></td><td class="mono">72</td><td>load, split dates, clean, daily calendar</td><td><code>split_dates</code>:14 <code>time_split</code>:22 <code>clean</code>:31 <code>complete_calendar</code>:61</td></tr>
+        <tr><td><code>forecast/features.py</code></td><td class="mono">78</td><td>causal features, train-fit level encodings</td><td><code>add_lags</code>:26 <code>add_rolling</code>:37 <code>build_features</code>:46 <code>fit_level_encodings</code>:59 <code>NUM_COLS</code>:78</td></tr>
+        <tr><td><code>forecast/dataset.py</code></td><td class="mono">33</td><td>fixed id maps, torch Dataset, log1p target</td><td><code>make_index</code>:9 <code>SalesDataset</code>:22</td></tr>
+        <tr><td><code>forecast/model.py</code></td><td class="mono">34</td><td>network and unit conversion</td><td><code>DemandMLP</code>:5 <code>to_units</code>:32</td></tr>
+        <tr><td><code>forecast/train.py</code></td><td class="mono">129</td><td>entry point: prepare, train, early stop, report, save</td><td><code>train_one_epoch</code>:17 <code>predict</code>:30 <code>prepare_data</code>:41 <code>main</code>:59</td></tr>
+        <tr><td><code>forecast/evaluate.py</code></td><td class="mono">25</td><td>metrics and report table</td><td><code>wape</code>:4 <code>compute_metrics</code>:17</td></tr>
+        <tr><td><code>tests/test_features.py</code></td><td class="mono">119</td><td>11 tests</td><td>leakage, lags by date, split lengths, encodings, cleaning, ids, shape</td></tr>
+        <tr><td><code>pyproject.toml</code></td><td class="mono">3</td><td>pytest config</td><td><code>pythonpath = ["."]</code></td></tr>
+      </table></div>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h3>Every setting in config.py</h3>
+        <div class="tbl"><table>
+          <tr><th>name</th><th>value</th><th>controls</th></tr>
+          <tr><td>HORIZON</td><td class="mono">7</td><td>days between forecast and target; enforced by features</td></tr>
+          <tr><td>VAL_DAYS · TEST_DAYS</td><td class="mono">56 · 56</td><td>exact window lengths</td></tr>
+          <tr><td>LAGS</td><td class="mono">7,14,21,28</td><td>same weekday 1–4 weeks back</td></tr>
+          <tr><td>ROLL_WINDOWS</td><td class="mono">7,28</td><td>rolling means ending at t−7</td></tr>
+          <tr><td>SPIKE_Z</td><td class="mono">10.0</td><td>robust z threshold for non-promo spikes</td></tr>
+          <tr><td>BATCH_SIZE</td><td class="mono">256</td><td>rows per gradient step</td></tr>
+          <tr><td>EPOCHS · PATIENCE</td><td class="mono">30 · 4</td><td>max epochs; stop after 4 without val improvement</td></tr>
+          <tr><td>LR · WEIGHT_DECAY</td><td class="mono">1e-3 · 1e-5</td><td>Adam step size; L2 pull toward 0</td></tr>
+          <tr><td>EMB_DIM · HIDDEN · DROPOUT</td><td class="mono">8 · 64 · 0.2</td><td>embedding size; hidden width; dropout rate</td></tr>
+          <tr><td>SEED · CHECKPOINT_PATH</td><td class="mono">42 · model.pt</td><td>torch/numpy seed; output file</td></tr>
+        </table></div>
+      </div>
+      <div class="card">
+        <h3>What model.pt contains</h3>
+        <div class="tbl"><table>
+          <tr><th>key</th><th>contents</th></tr>
+          <tr><td><code>state_dict</code></td><td>network weights (6,769 parameters)</td></tr>
+          <tr><td><code>num_cols</code></td><td>the 19 feature names, in order</td></tr>
+          <tr><td><code>scaler_mean</code> · <code>scaler_scale</code></td><td>train-set standardization</td></tr>
+          <tr><td><code>store_index</code> · <code>item_index</code></td><td>id → embedding row</td></tr>
+          <tr><td><code>level_encodings</code></td><td>train-period item and store-item means</td></tr>
+        </table></div>
+        <h3 style="margin-top:16px">Tests</h3>
+        <p>11 tests: lag values, rejection of lags under the horizon, date-based lags across a gap, the horizon perturbation test, target not in features, exact split lengths, train-only level encodings, promo-safe spike cleaning, price fill by promo status, stable id codes across splits, and model output shape and units.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    Generated 2026-11-30 from branch <code>fix/leakage-and-training-bugs</code> (PR #1) of the <code>demand-forecast</code> repo. Every number comes from <code>data/sales.csv</code>, the code on that branch, or <code>python -m forecast.train</code> with torch 2.15 (seed 42, plus a 5-seed check). For what was wrong in the original code and how each issue was fixed, see the “What changed” tab and PR #1.
+  </footer>
+</div>
+
+<script>
+{
+  const boxes=[
+    [10,40,"sales.csv","load_sales()","data.py:8","#D1CFC5",1],
+    [190,40,"clean","train-date stats","data.py:31","#788C5D"],
+    [370,40,"complete_calendar","1 row/series/day","data.py:61","#6A8CAF"],
+    [550,40,"build_features","causal, ≤ t−7","features.py:46","#6A8CAF"],
+    [730,40,"time_split","train | 56d | 56d","data.py:22","#6A8CAF"],
+    [730,180,"fit on train","level enc + scaler","train.py:50-55","#788C5D"],
+    [550,180,"DemandMLP","emb + 2×64 MLP","model.py:5","#D97757"],
+    [370,180,"train loop","Adam · ES on val","train.py:86","#D97757"],
+    [190,180,"evaluate","units, vs lag_7","train.py:102","#141413"],
+    [10,180,"model.pt","weights + preproc","train.py:114","#D1CFC5",1]
+  ];
+  document.getElementById("flow").innerHTML=boxes.map(([x,y,n,s,r,c,g])=>
+    `<rect x="${x}" y="${y}" width="140" height="74" rx="10" fill="${g?"#F0EEE6":"#fff"}" stroke="${c}" stroke-width="1.5"/>
+     <text x="${x+70}" y="${y+24}" fill="#141413">${n}</text>
+     <text x="${x+70}" y="${y+42}" fill="#87867F" font-size="10.5">${s}</text>
+     <text x="${x+70}" y="${y+60}" fill="#6A8CAF" font-size="10">${r}</text>`).join("");
+
+  const days=[["11-10",55],["11-11",48,"win"],["11-12",48,"win"],["11-13",47,"win"],["11-14",50,"win"],["11-15",51,"win"],["11-16",62,"win"],["11-17",49,"l7"],
+              ["11-18",38,"gap"],["11-19",49,"gap"],["11-20",48,"gap"],["11-21",41,"gap"],["11-22",65,"gap"],["11-23",64,"gap"],["11-24",152,"tgt"]];
+  document.getElementById("days").innerHTML=days.map(([d,v,c])=>
+    `<div class="day ${c||""}"><span class="n">${v}</span><div class="b" style="height:${v/152*170}px"></div><span class="d">${d}</span></div>`).join("");
+
+  const items=[[4,64.8,.363,.266],[1,52.9,.381,.239],[9,39.0,.375,.295],[2,30.2,.384,.253],[6,23.6,.414,.326],[3,13.9,.456,.293],[5,3.7,.606,.482],[8,1.6,.884,.629],[10,0.8,1.259,.966]];
+  const mx=1.3;
+  document.getElementById("peritem").innerHTML=items.map(([i,m,b,p])=>
+    `<div class="pair"><span>item ${i}<br><span style="color:#87867F">${m}/day</span></span><div class="bars">
+      <div><i class="base" style="width:${b/mx*100}%"></i>${b.toFixed(3)}</div>
+      <div><i class="mlp" style="width:${p/mx*100}%"></i>${p.toFixed(3)}</div></div></div>`).join("");
+
+  const tr=[1.6451,.4120,.3665,.3425,.3251,.3202,.3122,.3086,.2986,.2987,.2934,.2868,.2845,.2813,.2836,.2738];
+  const va=[.3059,.2096,.2264,.2113,.2167,.2062,.2103,.1946,.1883,.1968,.1909,.1780,.1859,.1860,.1814,.1828];
+  const box=document.getElementById("loss");
+  const draw=()=>{
+    const W=box.clientWidth,H=box.clientHeight,L=44,R=70,T=12,B=30,ymax=.45,ymin=.15;
+    const x=i=>L+i*(W-L-R)/15, y=v=>T+(1-(Math.min(v,ymax)-ymin)/(ymax-ymin))*(H-T-B);
+    const pts=a=>a.map((v,i)=>`${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+    let g="";
+    for(const v of [.15,.25,.35,.45]) g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="#F0EEE6"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="#87867F">${v.toFixed(2)}</text>`;
+    for(const i of [0,5,10,15]) g+=`<text x="${x(i)}" y="${H-10}" text-anchor="middle" font-size="11" fill="#87867F">${i}</text>`;
+    g+=`<polyline points="${pts(tr)}" fill="none" stroke="#D1CFC5" stroke-width="2"/><polyline points="${pts(va)}" fill="none" stroke="#788C5D" stroke-width="2.5"/>`;
+    g+=`<circle cx="${x(11)}" cy="${y(va[11])}" r="4.5" fill="#788C5D"/><text x="${x(11)}" y="${y(va[11])+18}" text-anchor="middle" font-size="11" fill="#55663E">best</text>`;
+    g+=`<text x="${W-R+6}" y="${y(tr[15])+4}" font-size="11" fill="#87867F">train</text><text x="${W-R+6}" y="${y(va[15])+4}" font-size="11" fill="#55663E">val</text>`;
+    g+=`<text x="${x(0)+6}" y="${T+10}" font-size="10.5" fill="#87867F">↑ 1.645</text><text x="${L}" y="${H-10}" font-size="11" fill="#87867F" text-anchor="end">epoch</text>`;
+    box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Train and validation loss by epoch; validation falls from 0.31 to a best of 0.178 at epoch 11">${g}</svg>`;
+  };
+  const ro=new ResizeObserver(draw); ro.observe(box);
+
+  const T={crit:["t-crit","critical"],high:["t-high","high"],med:["t-med","medium"],low:["t-low","low"]};
+  const ch=[
+    ["crit","Rolling means included the target day","Rolling windows end at t−7 (<code>s.shift(HORIZON).rolling(w)</code>), and the perturbation test guards it."],
+    ["crit","HORIZON ignored; <code>lag_1</code> used","Lags are 7/14/21/28; <code>add_lags</code> raises on any lag under the horizon."],
+    ["crit","Loss broadcast (B,1) vs (B,) to (B,B)","<code>forward</code> returns <code>.squeeze(-1)</code>; a test checks the output shape."],
+    ["crit","Early stopping on the test set","Early stopping uses <code>val_loader</code>; test is scored once."],
+    ["crit","MLP scored in log units, baseline in units","Both scored in units via <code>to_units</code>, on val and test."],
+    ["high","<code>zero_grad()</code> outside the batch loop","Called once per batch (train.py:21)."],
+    ["high","Validation in train mode, with gradients","<code>predict()</code> runs under <code>model.eval()</code> and <code>@torch.no_grad()</code>."],
+    ["high","Global z-score dropped 517 real rows (364 from item 4)","Per-series robust z on non-promo days, blanking instead of dropping; flags 0 rows on this data."],
+    ["med","Level encodings, price fill and scaler fit on all dates","All fit on training dates only and saved in the checkpoint."],
+    ["med","Category codes recomputed per split","Fixed id → row maps from train, shared by every split; unseen ids raise."],
+    ["med","Lags counted rows on series with gaps","Full daily calendar per series; gaps are forward-filled for history only."],
+    ["low","Output ReLU could block gradients","Removed; clamping happens at prediction time in <code>to_units</code>."],
+    ["low","<code>dow</code> and <code>month</code> as scaled integers","One-hot weekday + sin/cos month."],
+    ["low","Only weights saved","Checkpoint holds features, scaler, id maps and level encodings."],
+    ["low","Test window was 57 days","Val and test are exactly 56 days; a test checks the lengths."],
+    ["low","README's <code>pytest -q</code> failed to import","<code>pyproject.toml</code> sets the pytest <code>pythonpath</code>."]
+  ];
+  document.getElementById("changes-t").innerHTML+=ch.map(([s,a,b])=>
+    `<tr><td><span class="tag ${T[s][0]}">${T[s][1]}</span></td><td>${a}</td><td><span class="tag t-ok">fixed</span> ${b}</td></tr>`).join("");
+
+  const links=[...document.querySelectorAll('#tabs a')], secs=[...document.querySelectorAll('section')];
+  function show(){
+    const id=(location.hash||'#overview').slice(1);
+    const target=secs.some(s=>s.id===id)?id:'overview';
+    secs.forEach(s=>s.classList.toggle('on',s.id===target));
+    links.forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+target));
+    if(target==='results') draw();
+  }
+  window.addEventListener('hashchange',show); show();
+}
+</script>
+</body>
+</html>

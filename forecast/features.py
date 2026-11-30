@@ -1,78 +1,52 @@
-import numpy as np
 import pandas as pd
 
-from forecast.config import HORIZON, LAGS, ROLL_WINDOWS
+from forecast.config import LAGS, ROLL_WINDOWS
 
 KEYS = ["store_id", "item_id"]
 CAT_COLS = ["store_id", "item_id"]
 
 
 def add_calendar(df: pd.DataFrame) -> pd.DataFrame:
-    """Calendar of the target day; known in advance."""
-    dow = df["date"].dt.day_of_week
-    for d in range(7):
-        df[f"dow_{d}"] = (dow == d).astype(int)
-    month = df["date"].dt.month
-    df["month_sin"] = np.sin(2 * np.pi * (month - 1) / 12)
-    df["month_cos"] = np.cos(2 * np.pi * (month - 1) / 12)
+    df["dow"] = df["date"].dt.dayofweek
+    df["month"] = df["date"].dt.month
+    df["is_weekend"] = (df["dow"] >= 5).astype(int)
     return df
 
 
-def _history(df: pd.DataFrame) -> pd.Series:
-    """Sales usable as history: gaps forward-filled, so only past values are used."""
-    return df.groupby(KEYS)["sales"].ffill()
-
-
-def add_lags(df: pd.DataFrame, lags=LAGS, horizon: int = HORIZON) -> pd.DataFrame:
-    """lag_k = sales k days before the target day. Requires one row per day per series."""
-    if min(lags) < horizon:
-        raise ValueError(f"lags {lags} must all be >= horizon {horizon}")
-    hist = _history(df)
-    g = hist.groupby([df[k] for k in KEYS])
+def add_lags(df: pd.DataFrame, lags=LAGS) -> pd.DataFrame:
+    g = df.groupby(KEYS)["sales"]
     for lag in lags:
         df[f"lag_{lag}"] = g.shift(lag)
     return df
 
 
-def add_rolling(df: pd.DataFrame, windows=ROLL_WINDOWS, horizon: int = HORIZON) -> pd.DataFrame:
-    """Mean of the w days ending at t - horizon (never includes days the forecaster can't see)."""
-    hist = _history(df)
-    g = hist.groupby([df[k] for k in KEYS])
+def add_rolling(df: pd.DataFrame, windows=ROLL_WINDOWS) -> pd.DataFrame:
+    g = df.groupby(KEYS)["sales"]
     for w in windows:
-        df[f"roll_mean_{w}"] = g.transform(lambda s: s.shift(horizon).rolling(w, min_periods=w).mean())
+        df[f"roll_mean_{w}"] = g.transform(lambda s: s.rolling(w, min_periods=1).mean())
+    return df
+
+
+def add_level_encodings(df: pd.DataFrame) -> pd.DataFrame:
+    """Average demand level per item and per store-item."""
+    df["item_mean"] = df.groupby("item_id")["sales"].transform("mean")
+    df["store_item_mean"] = df.groupby(KEYS)["sales"].transform("mean")
     return df
 
 
 def build_features(df: pd.DataFrame) -> pd.DataFrame:
-    """Row-local, causal features. Expects a complete daily calendar per series.
-
-    Returns only rows that can be used as examples: a known target and full history.
-    """
     df = df.copy()
     df = add_calendar(df)
     df = add_lags(df)
     df = add_rolling(df)
-    needed = ["sales", "price", "on_promo"] + LAG_COLS + ROLL_COLS
-    return df.dropna(subset=needed).reset_index(drop=True)
-
-
-def fit_level_encodings(train: pd.DataFrame) -> dict:
-    """Average demand per item and per store-item, learned from training rows only."""
-    return {
-        "item_mean": train.groupby("item_id")["sales"].mean(),
-        "store_item_mean": train.groupby(KEYS)["sales"].mean(),
-    }
-
-
-def apply_level_encodings(df: pd.DataFrame, enc: dict) -> pd.DataFrame:
-    df = df.copy()
-    df["item_mean"] = df["item_id"].map(enc["item_mean"])
-    df["store_item_mean"] = df.join(enc["store_item_mean"].rename("_sim"), on=KEYS)["_sim"]
+    df = add_level_encodings(df)
+    df = df.dropna().reset_index(drop=True)
     return df
 
 
-CAL_COLS = [f"dow_{d}" for d in range(7)] + ["month_sin", "month_cos"]
-LAG_COLS = [f"lag_{l}" for l in LAGS]
-ROLL_COLS = [f"roll_mean_{w}" for w in ROLL_WINDOWS]
-LEVEL_COLS = ["item_mean", "store_item_mean"]
-NUM_COLS = CAL_COLS + ["on_promo", "price"] + LAG_COLS + ROLL_COLS + LEVEL_COLS
+NUM_COLS = (
+    ["dow", "month", "is_weekend", "on_promo", "price"]
+    + [f"lag_{l}" for l in LAGS]
+    + [f"roll_mean_{w}" for w in ROLL_WINDOWS]
+    + ["item_mean", "store_item_mean"]
+)
